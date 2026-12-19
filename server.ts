@@ -1,0 +1,235 @@
+import Fastify from "fastify";
+import cookie from "@fastify/cookie";
+import serve from "@fastify/static";
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID, randomInt } from "node:crypto";
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import catalog from "./catalog.json" with { type: "json" };
+import type { Match, Mode, Today, Action } from "./types.ts";
+
+const dayMs = 86400000;
+const grace = 7200000;
+const photos = new Map(catalog.map((p) => [p.id, p]));
+const ids = [...photos.keys()].sort();
+function daily(day: number) {
+  return Array.from({ length: 8 }, (_, i) => ids[(day * 8 + i) % ids.length]);
+}
+type Game = Omit<Match, "image" | "answer"> & { deck: string[] };
+function start(mode: Mode, day: number): Game {
+  const deck = daily(day);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return {
+    id: randomUUID(),
+    day,
+    mode,
+    deck,
+    revision: 0,
+    phase: mode === "solo" ? "guess" : "handoff",
+    round: 1,
+    total: mode === "solo" ? 5 : 6,
+    misses: 0,
+    scores: mode === "solo" ? [0] : [0, 0],
+  };
+}
+function view(game: Game): Match {
+  const { deck, ...state } = game;
+  const reveal = game.phase === "reveal";
+  if (reveal || game.phase === "guess") {
+    return {
+      ...state,
+      image: "/api/matches/" + game.id + "/image/" + game.revision,
+      answer: reveal ? photos.get(deck[game.round - 1])!.answers[0] : undefined,
+    };
+  }
+  return state;
+}
+function normalize(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+function advance(game: Game, action: Action, guess: unknown) {
+  if (game.phase === "handoff" && action === "ready") game.phase = "guess";
+  else if (game.phase === "reveal" && action === "next") {
+    if (game.round === game.total) game.phase = "done";
+    else {
+      game.round++;
+      game.misses = 0;
+      delete game.points;
+      game.phase = game.mode === "solo" ? "guess" : "handoff";
+    }
+  } else if (
+    game.phase === "guess" &&
+    (action === "guess" || action === "give-up")
+  ) {
+    let points = 0;
+    if (action === "guess") {
+      if (typeof guess !== "string" || !normalize(guess) || guess.length > 100)
+        return false;
+      const photo = photos.get(game.deck[game.round - 1])!;
+      if (photo.answers.some((name) => normalize(name) === normalize(guess)))
+        points = 3 - game.misses;
+      else game.misses++;
+    }
+    if (points || action === "give-up" || game.misses === 3) {
+      game.points = points;
+      game.scores[(game.round - 1) % game.scores.length] += points;
+      game.phase = "reveal";
+    }
+  } else return false;
+  game.revision++;
+  return true;
+}
+export function createApp(
+  file = "game.sqlite",
+  clock = Date.now,
+  frontend = true,
+) {
+  const app = Fastify({ bodyLimit: 4096 });
+  const db = new DatabaseSync(file);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS games (browser TEXT, day INTEGER, id TEXT UNIQUE, state TEXT, PRIMARY KEY(browser,day))",
+  );
+  app.addHook("onClose", async () => db.close());
+  app.register(cookie);
+  if (frontend)
+    app.register(serve, { root: join(import.meta.dirname, "client/dist") });
+  const get = (browser: string, day: number) => {
+    const row = db
+      .prepare("SELECT state FROM games WHERE browser=? AND day=?")
+      .get(browser, day);
+    return row ? (JSON.parse(String(row.state)) as Game) : undefined;
+  };
+  function find(browser: string, id: string) {
+    const now = clock();
+    const row = db
+      .prepare("SELECT state FROM games WHERE browser=? AND id=?")
+      .get(browser, id);
+    if (!row) return;
+    const game: Game = JSON.parse(String(row.state));
+    if (now < (game.day + 1) * dayMs + grace) return game;
+  }
+  const image = (id: string, stage: number) =>
+    readFile(join(import.meta.dirname, "photos", id + "-" + stage + ".webp"));
+  app.register(
+    async (api) => {
+      api.addHook("onRequest", async (_, reply) => {
+        reply.header("Cache-Control", "private, no-store");
+      });
+      api.get("/today", async (req, reply) => {
+        const now = clock(),
+          day = Math.floor(now / dayMs);
+        const browser = req.cookies.player || randomUUID();
+        if (!req.cookies.player)
+          reply.setCookie("player", browser, {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 31536000,
+          });
+        const current = get(browser, day),
+          prior = get(browser, day - 1);
+        return {
+          now,
+          day,
+          reset: (day + 1) * dayMs,
+          match: current && view(current),
+          previous:
+            prior && prior.phase !== "done" && now % dayMs < grace
+              ? view(prior)
+              : undefined,
+          photos: daily(day).map((id) => ({
+            id,
+            url: "/api/photos/" + day + "/" + id,
+          })),
+        } satisfies Today;
+      });
+      api.get<{ Params: { day: string; id: string } }>(
+        "/photos/:day/:id",
+        async (req, reply) => {
+          const day = Math.floor(clock() / dayMs);
+          if (
+            String(day) !== req.params.day ||
+            !daily(day).includes(req.params.id)
+          )
+            return reply.code(404).send();
+          return reply.type("image/webp").send(await image(req.params.id, 0));
+        },
+      );
+      api.post<{ Body: { mode: Mode; day: number } }>(
+        "/matches",
+        async (req, reply) => {
+          const browser = req.cookies.player,
+            day = Math.floor(clock() / dayMs);
+          if (!browser || !["solo", "duo"].includes(req.body?.mode))
+            return reply.code(400).send();
+          if (req.body.day !== day) return reply.code(409).send();
+          const game = start(req.body.mode, day);
+          db.prepare("INSERT OR IGNORE INTO games VALUES(?,?,?,?)").run(
+            browser,
+            day,
+            game.id,
+            JSON.stringify(game),
+          );
+          const existing = get(browser, day)!;
+          if (existing.phase === "done")
+            return reply
+              .code(409)
+              .send({ locked: true, reset: (day + 1) * dayMs });
+          return view(existing);
+        },
+      );
+      type Route = { Params: { id: string } };
+      api.get<Route>("/matches/:id", async (req, reply) => {
+        const game = find(req.cookies.player || "", req.params.id);
+        return game ? view(game) : reply.code(404).send();
+      });
+      api.get<{ Params: { id: string; version: string } }>(
+        "/matches/:id/image/:version",
+        async (req, reply) => {
+          const game = find(req.cookies.player || "", req.params.id);
+          if (
+            !game ||
+            !view(game).image ||
+            String(game.revision) !== req.params.version
+          )
+            return reply.code(404).send();
+          return reply
+            .type("image/webp")
+            .send(
+              await image(
+                game.deck[game.round - 1],
+                game.phase === "reveal" ? 3 : game.misses,
+              ),
+            );
+        },
+      );
+      api.post<
+        Route & { Body: { action: Action; revision: number; guess?: string } }
+      >("/matches/:id/actions", async (req, reply) => {
+        const game = find(req.cookies.player || "", req.params.id);
+        if (!game) return reply.code(404).send();
+        if (req.body?.revision !== game.revision) return view(game);
+        if (!advance(game, req.body.action, req.body.guess))
+          return reply.code(400).send();
+        game.revision++;
+        db.prepare("UPDATE games SET state=? WHERE id=?").run(
+          JSON.stringify(game),
+          game.id,
+        );
+        return view(game);
+      });
+    },
+    { prefix: "/api" },
+  );
+  return app;
+}
+if (import.meta.main)
+  await createApp()
+    .listen({
+      port: Number(process.env.PORT || 3000),
+      host: process.env.HOST || "127.0.0.1",
+    })
+    .then(console.log);

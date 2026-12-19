@@ -1,0 +1,36 @@
+import { chromium } from "playwright";
+import { createApp } from "./server.ts";
+const app = createApp(":memory:");
+const origin = await app.listen({ port: 0 });
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  for (const width of [1280, 375]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    page.setDefaultTimeout(4000);
+    page.on("pageerror", console.error);
+    await page.goto(origin);
+    const click = (name) => page.getByRole("button", { name }).click();
+    await page.waitForSelector(".home");
+    await page.evaluate(() => document.fonts.ready);
+    if (width === 375) await click(/Two players/);
+    await click("Start game");
+    await page.waitForSelector(width === 375 ? ".center" : ".play");
+    await page.reload();
+    await click(/Resume/);
+    for (let i = 0; i < (width === 375 ? 6 : 5); i++) {
+      if (width === 375) await click(/ready/);
+      await page.fill("input", "wrong");
+      await click(/^Guess$/);
+      await page.waitForSelector("text=2 guesses left");
+      await click("Give up");
+      await click(i === (width === 375 ? 5 : 4) ? "See results" : "Next round");
+    }
+    await page.waitForSelector("text=played today");
+    await page.reload();
+    await page.waitForSelector("text=played today");
+    console.log("Passed", width);
+  }
+} finally {
+  await browser.close();
+  await app.close();
+}
