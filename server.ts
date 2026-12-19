@@ -11,17 +11,43 @@ import type { Match, Mode, Today, Action } from "./types.ts";
 const dayMs = 86400000;
 const grace = 7200000;
 const photos = new Map(catalog.map((p) => [p.id, p]));
-const ids = [...photos.keys()].sort();
 function daily(day: number) {
-  return Array.from({ length: 8 }, (_, i) => ids[(day * 8 + i) % ids.length]);
-}
-type Game = Omit<Match, "image" | "answer"> & { deck: string[] };
-function start(mode: Mode, day: number): Game {
-  const deck = daily(day);
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [deck[i], deck[j]] = [deck[j], deck[i]];
+  function select(tier: Match["tier"], count: number) {
+    const ids = catalog
+      .filter((photo) => photo.tier === tier)
+      .map((photo) => photo.id)
+      .sort();
+    return Array.from(
+      { length: count },
+      (_, i) => ids[(day * count + i) % ids.length],
+    );
   }
+  return {
+    easy: select("easy", 3),
+    tricky: select("tricky", 3),
+    zoomer: select("zoomer", 2),
+  };
+}
+function dailyIds(day: number) {
+  return Object.values(daily(day)).flat();
+}
+type Game = Omit<Match, "image" | "answer" | "tier" | "maxScore" | "reveal"> & {
+  deck: string[];
+};
+function shuffle(ids: string[]) {
+  for (let i = ids.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+  }
+  return ids;
+}
+function start(mode: Mode, day: number): Game {
+  const { easy, tricky, zoomer } = daily(day);
+  const deck = [
+    ...shuffle(easy).slice(0, 2),
+    ...shuffle(tricky).slice(0, 2),
+    ...shuffle(zoomer).slice(0, mode === "solo" ? 1 : 2),
+  ];
   return {
     id: randomUUID(),
     day,
@@ -36,13 +62,23 @@ function start(mode: Mode, day: number): Game {
   };
 }
 function view(game: Game): Match {
-  const { deck, ...state } = game;
+  const { deck, ...progress } = game;
+  const photo = photos.get(deck[game.round - 1])!;
+  // Games saved before Zoomer Shots used eight shuffled standard photos.
+  const hasBonus = photos.get(deck[game.total - 1])!.tier === "zoomer";
+  const rounds = game.total / game.scores.length;
+  const state = {
+    ...progress,
+    tier: photo.tier as Match["tier"],
+    maxScore: rounds * 3 + (hasBonus ? 7 : 0),
+  };
   const reveal = game.phase === "reveal";
   if (reveal || game.phase === "guess") {
     return {
       ...state,
       image: "/api/matches/" + game.id + "/image/" + game.revision,
-      answer: reveal ? photos.get(deck[game.round - 1])!.answers[0] : undefined,
+      answer: reveal ? photo.answers[0] : undefined,
+      reveal: reveal ? photo.reveal : undefined,
     };
   }
   return state;
@@ -70,7 +106,7 @@ function advance(game: Game, action: Action, guess: unknown) {
         return false;
       const photo = photos.get(game.deck[game.round - 1])!;
       if (photo.answers.some((name) => normalize(name) === normalize(guess)))
-        points = 3 - game.misses;
+        points = photo.tier === "zoomer" ? 10 : 3 - game.misses;
       else game.misses++;
     }
     if (points || action === "give-up" || game.misses === 3) {
@@ -140,7 +176,7 @@ export function createApp(
             prior && prior.phase !== "done" && now % dayMs < grace
               ? view(prior)
               : undefined,
-          photos: daily(day).map((id) => ({
+          photos: dailyIds(day).map((id) => ({
             id,
             url: "/api/photos/" + day + "/" + id,
           })),
@@ -152,7 +188,7 @@ export function createApp(
           const day = Math.floor(clock() / dayMs);
           if (
             String(day) !== req.params.day ||
-            !daily(day).includes(req.params.id)
+            !dailyIds(day).includes(req.params.id)
           )
             return reply.code(404).send();
           return reply.type("image/webp").send(await image(req.params.id, 0));

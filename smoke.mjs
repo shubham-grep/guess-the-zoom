@@ -19,10 +19,12 @@ try {
     await click(/Resume/);
     for (let i = 0; i < (width === 375 ? 6 : 5); i++) {
       if (width === 375) await click(/ready/);
+      if (i >= 4) await page.waitForSelector("text=Zoomer Shot · 10 pts");
       await page.fill("input", "wrong");
       await click(/^Guess$/);
       await page.waitForSelector("text=2 guesses left");
       await click("Give up");
+      if (i >= 4) await page.waitForSelector(".clue");
       await click(i === (width === 375 ? 5 : 4) ? "See results" : "Next round");
     }
     await page.waitForSelector("text=played today");

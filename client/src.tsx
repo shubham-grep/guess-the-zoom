@@ -192,7 +192,7 @@ function App() {
                 <Trophy size={54} color="var(--lime)" />
                 <h2>
                   {result.mode === "solo"
-                    ? result.scores[0] + " / 15"
+                    ? result.scores[0] + " / " + result.maxScore
                     : result.scores[0] === result.scores[1]
                       ? "It’s a tie!"
                       : "Player " +
@@ -203,7 +203,8 @@ function App() {
                   {result.mode === "solo"
                     ? "Personal best · " +
                       Math.max(best(), result.scores[0]) +
-                      " / 15"
+                      " / " +
+                      result.maxScore
                     : "Player 1 · " +
                       result.scores[0] +
                       "   /   Player 2 · " +
@@ -233,8 +234,8 @@ function App() {
                     <em>Zoom</em>
                   </h1>
                   <p>
-                    Identify everyday objects from close-up photos. Each wrong
-                    guess zooms you out.
+                    Guess the object as the photo zooms out. Finish with a{" "}
+                    <b className="bonus">10-point Zoomer Shot</b> per player.
                   </p>
                   {today.match ? (
                     <button
@@ -312,6 +313,13 @@ function App() {
                     ? "P1 · " + game.scores[0] + "   P2 · " + game.scores[1]
                     : game.scores[0] + " pts"}
                 </div>
+                <div className={"tier " + game.tier}>
+                  {game.tier === "zoomer"
+                    ? "Zoomer Shot · 10 pts"
+                    : game.tier === "easy"
+                      ? "Easy"
+                      : "Tricky"}
+                </div>
                 {imageError ? (
                   <button className="primary" onClick={refresh}>
                     Retry photo
@@ -325,7 +333,14 @@ function App() {
                       onLoad={() => setLoaded(game.image!)}
                       alt={game.answer || "Zoomed mystery object"}
                     />
-                    <span>{game.answer ? 1 : [4, 2.5, 1.5][game.misses]}×</span>
+                    <span>
+                      {game.answer
+                        ? 1
+                        : (game.tier === "zoomer" ? [12, 6, 3] : [4, 2.5, 1.5])[
+                            game.misses
+                          ]}
+                      ×
+                    </span>
                   </div>
                 )}
                 <div aria-live="polite">
@@ -334,6 +349,7 @@ function App() {
                       <h3>
                         {game.answer} · +{game.points} pts
                       </h3>
+                      {game.reveal && <p className="clue">{game.reveal}</p>}
                       <button
                         className="primary"
                         disabled={busy}
@@ -409,8 +425,9 @@ function App() {
           reveals more of the picture.
         </p>
         <p>
-          Earn 3, 2 or 1 point for a correct guess. Give up to reveal the answer
-          for zero points.
+          Easy and Tricky rounds earn 3, 2 or 1 point based on your attempt.
+          Each player ends with a Zoomer Shot at 12×. Guess it on any try for 10
+          points. Give up to reveal the answer for zero points.
         </p>
         <p>
           Play five rounds solo or share six alternating turns with a friend.

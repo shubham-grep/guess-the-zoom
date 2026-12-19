@@ -8,7 +8,8 @@
       "tangerine"
     ],
     "x": 0.48,
-    "y": 0.73
+    "y": 0.73,
+    "tier": "tricky"
   },
   {
     "id": "7",
@@ -24,7 +25,8 @@
       "nike shoe"
     ],
     "x": 0.53,
-    "y": 0.47
+    "y": 0.47,
+    "tier": "tricky"
   },
   {
     "id": "28",
@@ -34,7 +36,8 @@
       "red fox"
     ],
     "x": 0.24,
-    "y": 0.33
+    "y": 0.33,
+    "tier": "easy"
   },
   {
     "id": "12",
@@ -45,7 +48,8 @@
       "slice of pizza"
     ],
     "x": 0.68,
-    "y": 0.45
+    "y": 0.45,
+    "tier": "easy"
   },
   {
     "id": "19",
@@ -56,7 +60,8 @@
       "cycle"
     ],
     "x": 0.56,
-    "y": 0.55
+    "y": 0.55,
+    "tier": "tricky"
   },
   {
     "id": "4",
@@ -66,7 +71,8 @@
       "strawberries"
     ],
     "x": 0.44,
-    "y": 0.49
+    "y": 0.49,
+    "tier": "easy"
   },
   {
     "id": "8",
@@ -78,7 +84,8 @@
       "smart watch"
     ],
     "x": 0.54,
-    "y": 0.43
+    "y": 0.43,
+    "tier": "tricky"
   },
   {
     "id": "6",
@@ -90,7 +97,8 @@
       "retriever"
     ],
     "x": 0.48,
-    "y": 0.35
+    "y": 0.35,
+    "tier": "easy"
   },
   {
     "id": "23",
@@ -99,7 +107,8 @@
       "Pineapple"
     ],
     "x": 0.5,
-    "y": 0.47
+    "y": 0.47,
+    "tier": "tricky"
   },
   {
     "id": "10",
@@ -111,7 +120,8 @@
       "dslr"
     ],
     "x": 0.48,
-    "y": 0.43
+    "y": 0.43,
+    "tier": "tricky"
   },
   {
     "id": "13",
@@ -122,7 +132,8 @@
       "hamburger"
     ],
     "x": 0.5,
-    "y": 0.55
+    "y": 0.55,
+    "tier": "easy"
   },
   {
     "id": "31",
@@ -133,7 +144,8 @@
       "party balloons"
     ],
     "x": 0.41,
-    "y": 0.32
+    "y": 0.32,
+    "tier": "tricky"
   },
   {
     "id": "5",
@@ -144,7 +156,8 @@
       "kitty"
     ],
     "x": 0.65,
-    "y": 0.39
+    "y": 0.39,
+    "tier": "easy"
   },
   {
     "id": "26",
@@ -154,7 +167,8 @@
       "basket ball"
     ],
     "x": 0.46,
-    "y": 0.59
+    "y": 0.59,
+    "tier": "tricky"
   },
   {
     "id": "3",
@@ -164,7 +178,8 @@
       "bananas"
     ],
     "x": 0.55,
-    "y": 0.51
+    "y": 0.51,
+    "tier": "easy"
   },
   {
     "id": "21",
@@ -175,7 +190,8 @@
       "guitars"
     ],
     "x": 0.65,
-    "y": 0.67
+    "y": 0.67,
+    "tier": "easy"
   },
   {
     "id": "16",
@@ -185,7 +201,8 @@
       "blueberries"
     ],
     "x": 0.53,
-    "y": 0.43
+    "y": 0.43,
+    "tier": "tricky"
   },
   {
     "id": "9",
@@ -196,7 +213,8 @@
       "headset"
     ],
     "x": 0.48,
-    "y": 0.54
+    "y": 0.54,
+    "tier": "tricky"
   },
   {
     "id": "25",
@@ -206,7 +224,8 @@
       "cherries"
     ],
     "x": 0.48,
-    "y": 0.65
+    "y": 0.65,
+    "tier": "easy"
   },
   {
     "id": "2",
@@ -216,6 +235,143 @@
       "red apple"
     ],
     "x": 0.5,
-    "y": 0.48
+    "y": 0.48,
+    "tier": "easy"
+  },
+  {
+    "id": "41",
+    "source": "https://images.unsplash.com/photo-1584270354949-c26b0d5b4a0c",
+    "answers": [
+      "Broccoli",
+      "broccoli floret",
+      "broccoli florets"
+    ],
+    "x": 0.48,
+    "y": 0.3,
+    "tier": "zoomer",
+    "reveal": "That tiny forest is a cluster of unopened flower buds."
+  },
+  {
+    "id": "43",
+    "source": "https://images.unsplash.com/photo-1470509037663-253afd7f0f51",
+    "answers": [
+      "Sunflower",
+      "sun flower",
+      "sunflowers"
+    ],
+    "x": 0.5,
+    "y": 0.28,
+    "tier": "zoomer",
+    "reveal": "Those spirals are the center of a sunflower."
+  },
+  {
+    "id": "44",
+    "source": "https://images.unsplash.com/photo-1557050543-4d5f4e07ef46",
+    "answers": [
+      "Elephant",
+      "african elephant",
+      "elephant trunk"
+    ],
+    "x": 0.49,
+    "y": 0.5,
+    "tier": "zoomer",
+    "reveal": "Looks like tree bark, but this trunk belongs to an elephant."
+  },
+  {
+    "id": "46",
+    "source": "https://images.unsplash.com/photo-1526318472351-c75fcf070305",
+    "answers": [
+      "Papaya",
+      "papayas",
+      "pawpaw"
+    ],
+    "x": 0.37,
+    "y": 0.49,
+    "tier": "zoomer",
+    "reveal": "Those glossy beads are papaya seeds."
+  },
+  {
+    "id": "51",
+    "source": "https://images.unsplash.com/photo-1547721064-da6cfb341d50",
+    "answers": [
+      "Giraffe",
+      "giraffe neck"
+    ],
+    "x": 0.432,
+    "y": 0.73,
+    "tier": "zoomer",
+    "reveal": "That cracked earth pattern belongs to a giraffe."
+  },
+  {
+    "id": "53",
+    "source": "https://images.unsplash.com/photo-1522069169874-c58ec4b76be5",
+    "answers": [
+      "Goldfish",
+      "gold fish",
+      "fish",
+      "fish tail",
+      "fish fin"
+    ],
+    "x": 0.64,
+    "y": 0.33,
+    "tier": "zoomer",
+    "reveal": "Those flames are fins."
+  },
+  {
+    "id": "58",
+    "source": "https://images.unsplash.com/photo-1503376780353-7e6692767b70",
+    "answers": [
+      "Car",
+      "porsche",
+      "automobile",
+      "suv",
+      "taillight",
+      "tail light"
+    ],
+    "x": 0.32,
+    "y": 0.49,
+    "tier": "zoomer",
+    "reveal": "That neon strip is a car’s tail light."
+  },
+  {
+    "id": "68",
+    "source": "https://images.unsplash.com/photo-1558961363-fa8fdf82db35",
+    "answers": [
+      "Cookie",
+      "cookies",
+      "chocolate chip cookie",
+      "chocolate chip cookies"
+    ],
+    "x": 0.62,
+    "y": 0.54,
+    "tier": "zoomer",
+    "reveal": "The rocky surface is studded with chocolate chips."
+  },
+  {
+    "id": "71",
+    "source": "https://images.unsplash.com/photo-1511381939415-e44015466834",
+    "answers": [
+      "Chocolate",
+      "dark chocolate",
+      "chocolate bar",
+      "chocolate chunks"
+    ],
+    "x": 0.595,
+    "y": 0.395,
+    "tier": "zoomer",
+    "reveal": "That pile of rubble is chopped chocolate."
+  },
+  {
+    "id": "73",
+    "source": "https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445",
+    "answers": [
+      "Pancakes",
+      "pancake",
+      "stack of pancakes"
+    ],
+    "x": 0.54,
+    "y": 0.74,
+    "tier": "zoomer",
+    "reveal": "Those layers are a stack of pancakes."
   }
 ]

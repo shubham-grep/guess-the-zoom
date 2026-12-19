@@ -450,3 +450,32 @@ h2 {
     margin-top: 54px;
   }
 }
+.tier {
+  margin: 12px auto;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--lime);
+}
+.tricky {
+  color: #c4baff;
+}
+.bonus {
+  color: #ffca68;
+}
+.zoomer {
+  width: fit-content;
+  padding: 6px 14px;
+  border-radius: 24px;
+  background: #ffca68;
+  color: var(--ink);
+}
+.play:has(.zoomer) .photo {
+  width: min(100%, 42svh);
+  outline: 2px solid #ffca68;
+  border-radius: 14px;
+}
+.play .clue {
+  font-size: 16px;
+}

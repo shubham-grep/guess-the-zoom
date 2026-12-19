@@ -11,6 +11,6 @@ Use Node 24.2+ and npm. Run `npm ci` followed by `npm run dev` and open http://1
 
 ## Daily game
 
-The server selects eight photos from the sorted catalog each UTC day, wrapping around every five days. Each browser gets one solo or shared match per day through a persistent cookie. Clearing the cookie resets that identity. Incomplete games remain available until 02:00 UTC the following day.
+Each UTC day the server rotates through three easy photos, three tricky photos and two Zoomer Shots. Matches use two easy and two tricky rounds, then one 10-point Zoomer Shot per player. A perfect score is 22 solo or 16 per player in shared play. Each browser gets one solo or shared match per day through a persistent cookie. Clearing the cookie resets that identity. Incomplete games remain available until 02:00 UTC the following day.
 
 Photo sources and accepted guesses are in catalog.json. The four WebP files per ID are ordered from closest crop to full reveal. Keep the catalog and photos directory private to the server. The [cover photo](https://images.unsplash.com/photo-1543466835-00a7907e9de1) and game photos come from Unsplash.

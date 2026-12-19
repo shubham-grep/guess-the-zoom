@@ -37,6 +37,9 @@ test("daily games and private reveals", async (t) => {
   const seen = new Set();
   for (let i = 0; i < 5; i++) {
     assert.equal(game.answer, undefined);
+    assert.equal(game.reveal, undefined);
+    assert.equal(game.maxScore, 22);
+    assert.equal(game.tier, ["easy", "easy", "tricky", "tricky", "zoomer"][i]);
     assert.equal("deck" in game, false);
     const image = game.image!;
     assert.equal((await app.inject(image)).statusCode, 404);
@@ -71,14 +74,19 @@ test("daily games and private reveals", async (t) => {
         "guess",
         "  " + photo.answers.at(-1)!.toUpperCase().replaceAll(" ", "   ") + " ",
       );
-    if (i === 4) await act("give-up");
-    assert.equal(game.points, Math.max(0, 3 - i));
+    if (i === 4) {
+      await act("guess", "wrong");
+      await act("guess", "wrong");
+      await act("guess", photo.answers[0]);
+      assert.equal(game.reveal, photo.reveal);
+    }
+    assert.equal(game.points, i === 4 ? 10 : Math.max(0, 3 - i));
     assert.equal(game.answer, photo.answers[0]);
     assert.equal((await get(image)).statusCode, 404);
     await act("next");
   }
   assert.equal(seen.size, 5);
-  assert.deepEqual(game.scores, [6]);
+  assert.deepEqual(game.scores, [16]);
   assert.equal((await start("duo")).statusCode, 409);
   now += 1000;
   const next: Today = (await get("/api/today")).json();
@@ -93,11 +101,25 @@ test("daily games and private reveals", async (t) => {
     assert.equal(game.phase, "handoff");
     assert.equal(game.image, undefined);
     await act("ready");
-    await act("give-up");
+    assert.equal(game.maxScore, 16);
+    assert.equal(
+      game.tier,
+      ["easy", "easy", "tricky", "tricky", "zoomer", "zoomer"][i],
+    );
+    if (i < 4) await act("give-up");
+    else {
+      const crop = (await get(game.image!)).rawPayload;
+      const photo = catalog.find((p) =>
+        readFileSync("photos/" + p.id + "-0.webp").equals(crop),
+      )!;
+      if (i === 5) await act("guess", "wrong");
+      await act("guess", photo.answers[0]);
+      assert.equal(game.points, 10);
+    }
     await act("next");
   }
   assert.equal(game.phase, "done");
-  assert.deepEqual(game.scores, [0, 0]);
+  assert.deepEqual(game.scores, [10, 10]);
   game = (await start("solo", next.day + 1)).json();
   now += 93600000;
   assert.equal((await get("/api/matches/" + game.id)).statusCode, 404);

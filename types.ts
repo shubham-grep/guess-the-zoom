@@ -10,6 +10,9 @@ export interface Match {
   total: number;
   misses: number;
   scores: number[];
+  tier: "easy" | "tricky" | "zoomer";
+  maxScore: number;
+  reveal?: string;
   image?: string;
   answer?: string;
   points?: number;
