@@ -21,6 +21,13 @@ try {
       if (width === 375) await click(/ready/);
       if (i >= 4) await page.waitForSelector("text=Zoomer Shot · 10 pts");
       await page.fill("input", "wrong");
+      if (i === 0) {
+        await page.getByRole("checkbox").check();
+        await click("Risk it");
+        await page.waitForSelector("text=Double missed");
+        await click("Next round");
+        continue;
+      }
       await click(/^Guess$/);
       await page.waitForSelector("text=2 guesses left");
       await click("Give up");

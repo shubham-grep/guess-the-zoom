@@ -31,8 +31,19 @@ function daily(day: number) {
 function dailyIds(day: number) {
   return Object.values(daily(day)).flat();
 }
-type Game = Omit<Match, "image" | "answer" | "tier" | "maxScore" | "reveal"> & {
+type Game = Omit<
+  Match,
+  | "image"
+  | "answer"
+  | "tier"
+  | "maxScore"
+  | "reveal"
+  | "zoom"
+  | "availablePoints"
+  | "canDouble"
+> & {
   deck: string[];
+  doubleUsed?: boolean[];
 };
 function shuffle(ids: string[]) {
   for (let i = ids.length - 1; i > 0; i--) {
@@ -53,6 +64,7 @@ function start(mode: Mode, day: number): Game {
     day,
     mode,
     deck,
+    doubleUsed: mode === "solo" ? [false] : [false, false],
     revision: 0,
     phase: mode === "solo" ? "guess" : "handoff",
     round: 1,
@@ -61,16 +73,42 @@ function start(mode: Mode, day: number): Game {
     scores: mode === "solo" ? [0] : [0, 0],
   };
 }
+const zoomLevels = {
+  easy: [8, 4, 2.5],
+  tricky: [12, 6, 3],
+  zoomer: [16, 9, 4],
+};
+function roundRules(game: Game) {
+  const tier = photos.get(game.deck[game.round - 1])!.tier as Match["tier"];
+  const player = (game.round - 1) % game.scores.length;
+  const canDouble =
+    game.phase === "guess" &&
+    tier !== "zoomer" &&
+    game.misses === 0 &&
+    game.doubleUsed?.[player] === false;
+  const availablePoints =
+    tier === "zoomer"
+      ? game.doubleUsed
+        ? [10, 7, 4][game.misses]
+        : 10
+      : 3 - game.misses;
+  return {
+    tier,
+    canDouble,
+    availablePoints: game.phase === "guess" ? availablePoints : 0,
+    zoom: game.phase === "guess" ? zoomLevels[tier][game.misses] : 1,
+  };
+}
 function view(game: Game): Match {
-  const { deck, ...progress } = game;
+  const { deck, doubleUsed, ...progress } = game;
   const photo = photos.get(deck[game.round - 1])!;
   // Games saved before Zoomer Shots used eight shuffled standard photos.
   const hasBonus = photos.get(deck[game.total - 1])!.tier === "zoomer";
   const rounds = game.total / game.scores.length;
   const state = {
     ...progress,
-    tier: photo.tier as Match["tier"],
-    maxScore: rounds * 3 + (hasBonus ? 7 : 0),
+    ...roundRules(game),
+    maxScore: rounds * 3 + (hasBonus ? 7 : 0) + (doubleUsed ? 3 : 0),
   };
   const reveal = game.phase === "reveal";
   if (reveal || game.phase === "guess") {
@@ -94,24 +132,32 @@ function advance(game: Game, action: Action, guess: unknown) {
       game.round++;
       game.misses = 0;
       delete game.points;
+      delete game.doubled;
       game.phase = game.mode === "solo" ? "guess" : "handoff";
     }
   } else if (
     game.phase === "guess" &&
-    (action === "guess" || action === "give-up")
+    (action === "guess" || action === "double" || action === "give-up")
   ) {
     let points = 0;
-    if (action === "guess") {
+    const player = (game.round - 1) % game.scores.length;
+    if (action !== "give-up") {
       if (typeof guess !== "string" || !normalize(guess) || guess.length > 100)
         return false;
+      const rules = roundRules(game);
+      if (action === "double") {
+        if (!rules.canDouble || !game.doubleUsed) return false;
+        game.doubleUsed[player] = true;
+        game.doubled = true;
+      }
       const photo = photos.get(game.deck[game.round - 1])!;
       if (photo.answers.some((name) => normalize(name) === normalize(guess)))
-        points = photo.tier === "zoomer" ? 10 : 3 - game.misses;
+        points = rules.availablePoints * (game.doubled ? 2 : 1);
       else game.misses++;
     }
-    if (points || action === "give-up" || game.misses === 3) {
+    if (points || game.doubled || action === "give-up" || game.misses === 3) {
       game.points = points;
-      game.scores[(game.round - 1) % game.scores.length] += points;
+      game.scores[player] += points;
       game.phase = "reveal";
     }
   } else return false;

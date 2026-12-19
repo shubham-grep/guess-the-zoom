@@ -1,17 +1,21 @@
 export type Mode = "solo" | "duo";
-export type Action = "guess" | "give-up" | "ready" | "next";
+export type Action = "guess" | "double" | "give-up" | "ready" | "next";
 export interface Match {
   id: string;
   day: number;
   mode: Mode;
   revision: number;
-  phase: "handoff" | "guess" | "reveal" | "done";
+  phase: "handoff" | "guess" | "double" | "reveal" | "done";
   round: number;
   total: number;
   misses: number;
   scores: number[];
   tier: "easy" | "tricky" | "zoomer";
   maxScore: number;
+  zoom: number;
+  availablePoints: number;
+  canDouble: boolean;
+  doubled?: boolean;
   reveal?: string;
   image?: string;
   answer?: string;

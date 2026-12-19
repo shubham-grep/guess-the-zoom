@@ -479,3 +479,43 @@ h2 {
 .play .clue {
   font-size: 16px;
 }
+.risk {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  background: #25262a;
+  border: 1px solid #454649;
+  border-radius: 14px;
+  font-weight: 700;
+  margin-top: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.risk input {
+  flex: none;
+  accent-color: var(--lime);
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  margin: 0;
+}
+.risk:has(:checked) {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.outcome {
+  justify-content: center;
+}
+.play:has(.risk) .photo {
+  width: min(100%, 40svh);
+}
+.play:has(.risk) p {
+  font-size: 16px;
+}
+@media (max-width: 720px) {
+  .play p {
+    font-size: 14px;
+    margin: 10px 0;
+  }
+}

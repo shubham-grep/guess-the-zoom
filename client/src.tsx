@@ -46,6 +46,7 @@ function App() {
   const [today, setToday] = useState<Today>();
   const [game, setGame] = useState<Match>();
   const [mode, setMode] = useState<Mode>("solo");
+  const [double, setDouble] = useState(false);
   const [guess, setGuess] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -59,6 +60,7 @@ function App() {
     active.current = match;
     setGame(match);
     setGuess("");
+    setDouble(false);
     setImageError(false);
     if (match?.phase === "done" && match.mode === "solo") {
       try {
@@ -234,8 +236,9 @@ function App() {
                     <em>Zoom</em>
                   </h1>
                   <p>
-                    Guess the object as the photo zooms out. Finish with a{" "}
-                    <b className="bonus">10-point Zoomer Shot</b> per player.
+                    Start in black and white. Risk double points or save your
+                    shot for later. Finish with a{" "}
+                    <b className="bonus">Zoomer Shot</b> worth up to 10 points.
                   </p>
                   {today.match ? (
                     <button
@@ -315,10 +318,12 @@ function App() {
                 </div>
                 <div className={"tier " + game.tier}>
                   {game.tier === "zoomer"
-                    ? "Zoomer Shot · 10 pts"
+                    ? "Zoomer Shot"
                     : game.tier === "easy"
-                      ? "Easy"
+                      ? "Warm-up"
                       : "Tricky"}
+                  {game.phase === "guess" &&
+                    " · " + game.availablePoints * (double ? 2 : 1) + " pts"}
                 </div>
                 {imageError ? (
                   <button className="primary" onClick={refresh}>
@@ -333,14 +338,7 @@ function App() {
                       onLoad={() => setLoaded(game.image!)}
                       alt={game.answer || "Zoomed mystery object"}
                     />
-                    <span>
-                      {game.answer
-                        ? 1
-                        : (game.tier === "zoomer" ? [12, 6, 3] : [4, 2.5, 1.5])[
-                            game.misses
-                          ]}
-                      ×
-                    </span>
+                    <span>{game.zoom}×</span>
                   </div>
                 )}
                 <div aria-live="polite">
@@ -349,6 +347,13 @@ function App() {
                       <h3>
                         {game.answer} · +{game.points} pts
                       </h3>
+                      {game.doubled && (
+                        <strong className="outcome">
+                          {game.points
+                            ? "Double points!"
+                            : "Double missed · Round over"}
+                        </strong>
+                      )}
                       {game.reveal && <p className="clue">{game.reveal}</p>}
                       <button
                         className="primary"
@@ -365,14 +370,18 @@ function App() {
                     <>
                       <p>
                         {game.mode === "duo" ? "Player " + player + " · " : ""}
-                        {game.misses ? "Zoomed out! " : "What is it? "}
-                        {3 - game.misses}{" "}
+                        {
+                          ["Rotated · B&W", "Color unlocked", "Now upright"][
+                            game.misses
+                          ]
+                        }{" "}
+                        · {3 - game.misses}{" "}
                         {game.misses === 2 ? "guess" : "guesses"} left
                       </p>
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
-                          act("guess");
+                          act(double ? "double" : "guess");
                         }}
                       >
                         <input
@@ -390,9 +399,25 @@ function App() {
                             !guess.trim() || busy || loaded !== game.image
                           }
                         >
-                          Guess
+                          {double ? "Risk it" : "Guess"}
                         </button>
                       </form>
+                      {game.canDouble && (
+                        <label className="risk">
+                          <input
+                            type="checkbox"
+                            checked={double}
+                            onChange={(e) => setDouble(e.target.checked)}
+                            disabled={busy}
+                          />
+                          <span>
+                            Double or nothing · 6 pts
+                            <small>
+                              Once per player. A miss ends this round.
+                            </small>
+                          </span>
+                        </label>
+                      )}
                       <button
                         className="give"
                         disabled={busy || loaded !== game.image}
@@ -421,13 +446,18 @@ function App() {
         </button>
         <h3>How to play</h3>
         <p>
-          Guess the object in each photo. You have three tries. Every miss
-          reveals more of the picture.
+          Start with a rotated black-and-white detail. Each miss zooms out.
+          Color returns on your second guess and the photo turns upright on your
+          third.
         </p>
         <p>
-          Easy and Tricky rounds earn 3, 2 or 1 point based on your attempt.
-          Each player ends with a Zoomer Shot at 12×. Guess it on any try for 10
-          points. Give up to reveal the answer for zero points.
+          Score 3, 2 or 1 point. Once per player, risk double or nothing on a
+          first guess before the finale. Earn 6 points or end that round with
+          zero.
+        </p>
+        <p>
+          Zoomer Shots start at 16×. Earn 10, 7 or 4 points depending on when
+          you solve one. Giving up reveals the answer for zero.
         </p>
         <p>
           Play five rounds solo or share six alternating turns with a friend.
