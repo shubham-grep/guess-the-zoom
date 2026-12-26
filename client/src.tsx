@@ -55,6 +55,7 @@ function App() {
   const [now, setNow] = useState(Date.now);
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<Match | undefined>(undefined);
+  const clockOffset = useRef(0);
   const pending = useRef(false);
   function show(match?: Match) {
     active.current = match;
@@ -86,6 +87,7 @@ function App() {
     return run(async () => {
       const data = await api<Today>("today");
       setToday(data);
+      clockOffset.current = data.now - Date.now();
       setNow(data.now);
       if (active.current) {
         const match = [data.match, data.previous].find(
@@ -103,18 +105,31 @@ function App() {
   }, []);
   useEffect(() => {
     if (!today) return;
-    const offset = today.now - Date.now();
-    const timer = setInterval(() => {
-      const time = Date.now() + offset;
-      setNow(time);
-      if (
-        time >= today.reset ||
-        (today.previous && time >= today.reset - 22 * 3600000)
-      )
-        refresh();
-    }, 1000);
+    let retryAt = 0;
+    const timer = setInterval(
+      () => {
+        const time = Date.now() + clockOffset.current;
+        setNow(time);
+        if (
+          (game?.deadline !== undefined &&
+            time >= game.deadline &&
+            time >= retryAt) ||
+          time >= today.reset ||
+          (today.previous && time >= today.reset - 22 * 3600000)
+        ) {
+          retryAt = time + 1000;
+          refresh();
+        }
+      },
+      game?.deadline ? 100 : 1000,
+    );
     return () => clearInterval(timer);
-  }, [today]);
+  }, [today, game?.deadline]);
+  const seconds =
+    game?.deadline === undefined
+      ? undefined
+      : Math.max(0, Math.min(15, Math.ceil((game.deadline - now) / 1000)));
+  const expired = seconds === 0;
   function play() {
     if (today)
       run(async () =>
@@ -122,7 +137,7 @@ function App() {
       );
   }
   function act(action: Action) {
-    if (!game) return;
+    if (!game || expired) return;
     run(async () => {
       const result = await api<Match>("matches/" + game.id + "/actions", {
         action,
@@ -236,8 +251,8 @@ function App() {
                     <em>Zoom</em>
                   </h1>
                   <p>
-                    Start in black and white. Risk double points or save your
-                    shot for later. Finish with a{" "}
+                    You have 15 seconds per photo. Risk double points or save
+                    your shot for later. Finish with a{" "}
                     <b className="bonus">Zoomer Shot</b> worth up to 10 points.
                   </p>
                   {today.match ? (
@@ -339,6 +354,15 @@ function App() {
                       alt={game.answer || "Zoomed mystery object"}
                     />
                     <span>{game.zoom}×</span>
+                    {seconds !== undefined && (
+                      <span
+                        role="timer"
+                        className={seconds <= 5 ? "urgent" : ""}
+                      >
+                        <Timer size={18} />
+                        {seconds}s
+                      </span>
+                    )}
                   </div>
                 )}
                 <div aria-live="polite">
@@ -347,6 +371,9 @@ function App() {
                       <h3>
                         {game.answer} · +{game.points} pts
                       </h3>
+                      {game.timedOut && (
+                        <strong className="outcome">Time’s up!</strong>
+                      )}
                       {game.doubled && (
                         <strong className="outcome">
                           {game.points
@@ -386,6 +413,7 @@ function App() {
                       >
                         <input
                           key={game.revision}
+                          disabled={expired}
                           autoFocus
                           value={guess}
                           aria-label="Your guess"
@@ -396,7 +424,10 @@ function App() {
                         <button
                           className="primary"
                           disabled={
-                            !guess.trim() || busy || loaded !== game.image
+                            !guess.trim() ||
+                            expired ||
+                            busy ||
+                            loaded !== game.image
                           }
                         >
                           {double ? "Risk it" : "Guess"}
@@ -408,7 +439,7 @@ function App() {
                             type="checkbox"
                             checked={double}
                             onChange={(e) => setDouble(e.target.checked)}
-                            disabled={busy}
+                            disabled={busy || expired}
                           />
                           <span>
                             Double or nothing · 6 pts
@@ -420,7 +451,7 @@ function App() {
                       )}
                       <button
                         className="give"
-                        disabled={busy || loaded !== game.image}
+                        disabled={expired || busy || loaded !== game.image}
                         onClick={() => act("give-up")}
                       >
                         Give up
@@ -446,9 +477,10 @@ function App() {
         </button>
         <h3>How to play</h3>
         <p>
-          Start with a rotated black-and-white detail. Each miss zooms out.
-          Color returns on your second guess and the photo turns upright on your
-          third.
+          You have 15 seconds across all three guesses per photo. You score zero
+          if time runs out. Start with a rotated black-and-white detail. Each
+          miss zooms out. Color returns on your second guess and the photo turns
+          upright on your third.
         </p>
         <p>
           Score 3, 2 or 1 point. Once per player, risk double or nothing on a

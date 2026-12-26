@@ -4,6 +4,14 @@ const app = createApp(":memory:");
 const origin = await app.listen({ port: 0 });
 const browser = await chromium.launch({ channel: "chrome" });
 try {
+  const timed = await browser.newPage();
+  await timed.goto(origin);
+  await timed.getByRole("button", { name: "Start game" }).click();
+  await timed.getByRole("timer").waitFor();
+  await timed.getByText("Time’s up!").waitFor({ timeout: 19000 });
+  await timed.getByText(/· \+0 pts/).waitFor();
+  await timed.close();
+  console.log("Passed automatic timeout");
   for (const width of [1280, 375]) {
     const page = await browser.newPage({ viewport: { width, height: 800 } });
     page.setDefaultTimeout(4000);

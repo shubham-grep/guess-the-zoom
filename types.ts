@@ -20,6 +20,8 @@ export interface Match {
   image?: string;
   answer?: string;
   points?: number;
+  deadline?: number;
+  timedOut?: boolean;
 }
 export interface Today {
   day: number;

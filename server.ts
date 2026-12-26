@@ -2,7 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import serve from "@fastify/static";
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID, randomInt } from "node:crypto";
+import { randomBytes, randomUUID, randomInt } from "node:crypto";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import catalog from "./catalog.json" with { type: "json" };
@@ -132,6 +132,7 @@ function advance(game: Game, action: Action, guess: unknown) {
       game.round++;
       game.misses = 0;
       delete game.points;
+      delete game.timedOut;
       delete game.doubled;
       game.phase = game.mode === "solo" ? "guess" : "handoff";
     }
@@ -161,6 +162,7 @@ function advance(game: Game, action: Action, guess: unknown) {
       game.phase = "reveal";
     }
   } else return false;
+  if (game.phase !== "guess") delete game.deadline;
   game.revision++;
   return true;
 }
@@ -175,14 +177,68 @@ export function createApp(
     "CREATE TABLE IF NOT EXISTS games (browser TEXT, day INTEGER, id TEXT UNIQUE, state TEXT, PRIMARY KEY(browser,day))",
   );
   app.addHook("onClose", async () => db.close());
-  app.register(cookie);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS cookie_key (id INTEGER PRIMARY KEY, secret TEXT NOT NULL)",
+  );
+  db.prepare("INSERT OR IGNORE INTO cookie_key VALUES(1, ?)").run(
+    randomBytes(32).toString("hex"),
+  );
+  const secret = String(
+    db.prepare("SELECT secret FROM cookie_key WHERE id=1").get()!.secret,
+  );
+  app.register(cookie, { secret });
+  app.addHook("onRequest", async (_, reply) => {
+    reply.header(
+      "Content-Security-Policy",
+      "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:; font-src 'self' data:",
+    );
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Referrer-Policy", "no-referrer");
+    reply.header("Cross-Origin-Resource-Policy", "same-origin");
+  });
+
+  // Bound both match creation and the memory used to track it.
+  const starts = new Map<string, number>();
+  let resetAt = 0;
+  function allowStart(ip: string, now: number) {
+    if (now >= resetAt) {
+      starts.clear();
+      resetAt = now + 60_000;
+    }
+    const count = starts.get(ip) ?? 0;
+    if (count >= 60 || (!count && starts.size >= 10000)) return false;
+    starts.set(ip, count + 1);
+    return true;
+  }
   if (frontend)
     app.register(serve, { root: join(import.meta.dirname, "client/dist") });
+  function save(game: Game) {
+    db.prepare("UPDATE games SET state=? WHERE id=?").run(
+      JSON.stringify(game),
+      game.id,
+    );
+  }
+  // Resolve deadlines on reads as well as submissions, even after a restart.
+  function restore(state: unknown, now: number): Game {
+    const game: Game = JSON.parse(String(state));
+    if (game.phase === "guess") {
+      if (game.deadline === undefined) {
+        // A new solo match or a game saved before timers were added.
+        game.deadline = now + 15_000;
+        save(game);
+      } else if (now >= game.deadline) {
+        advance(game, "give-up", undefined);
+        game.timedOut = true;
+        save(game);
+      }
+    }
+    return game;
+  }
   const get = (browser: string, day: number) => {
     const row = db
       .prepare("SELECT state FROM games WHERE browser=? AND day=?")
       .get(browser, day);
-    return row ? (JSON.parse(String(row.state)) as Game) : undefined;
+    return row ? restore(row.state, clock()) : undefined;
   };
   function find(browser: string, id: string) {
     const now = clock();
@@ -190,27 +246,49 @@ export function createApp(
       .prepare("SELECT state FROM games WHERE browser=? AND id=?")
       .get(browser, id);
     if (!row) return;
-    const game: Game = JSON.parse(String(row.state));
+    const game = restore(row.state, now);
     if (now < (game.day + 1) * dayMs + grace) return game;
   }
   const image = (id: string, stage: number) =>
     readFile(join(import.meta.dirname, "photos", id + "-" + stage + ".webp"));
   app.register(
     async (api) => {
-      api.addHook("onRequest", async (_, reply) => {
+      function player(req: import("fastify").FastifyRequest) {
+        return req.unsignCookie(req.cookies.player ?? "").value ?? "";
+      }
+      api.addHook("onRequest", async (req, reply) => {
         reply.header("Cache-Control", "private, no-store");
+        const site = req.headers["sec-fetch-site"];
+        if (site && site !== "same-origin" && site !== "none")
+          return reply.code(403).send();
       });
       api.get("/today", async (req, reply) => {
         const now = clock(),
           day = Math.floor(now / dayMs);
-        const browser = req.cookies.player || randomUUID();
-        if (!req.cookies.player)
+        let browser = player(req);
+        if (!browser) {
+          browser = "v2-" + randomUUID();
+          // Upgrade existing UUID cookies once. Signed identities never match this format.
+          const legacy = req.cookies.player;
+          if (
+            legacy &&
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+              legacy,
+            )
+          )
+            db.prepare(
+              "UPDATE games SET browser=? WHERE browser=? AND day>=?",
+            ).run(browser, legacy, day - 1);
           reply.setCookie("player", browser, {
+            signed: true,
+            secure:
+              req.protocol === "https" || process.env.NODE_ENV === "production",
             httpOnly: true,
             sameSite: "lax",
             path: "/",
             maxAge: 31536000,
           });
+        }
         const current = get(browser, day),
           prior = get(browser, day - 1);
         return {
@@ -243,11 +321,13 @@ export function createApp(
       api.post<{ Body: { mode: Mode; day: number } }>(
         "/matches",
         async (req, reply) => {
-          const browser = req.cookies.player,
+          const browser = player(req),
             day = Math.floor(clock() / dayMs);
           if (!browser || !["solo", "duo"].includes(req.body?.mode))
             return reply.code(400).send();
           if (req.body.day !== day) return reply.code(409).send();
+          if (!allowStart(req.ip, clock()))
+            return reply.header("Retry-After", "60").code(429).send();
           const game = start(req.body.mode, day);
           db.prepare("INSERT OR IGNORE INTO games VALUES(?,?,?,?)").run(
             browser,
@@ -265,13 +345,13 @@ export function createApp(
       );
       type Route = { Params: { id: string } };
       api.get<Route>("/matches/:id", async (req, reply) => {
-        const game = find(req.cookies.player || "", req.params.id);
+        const game = find(player(req), req.params.id);
         return game ? view(game) : reply.code(404).send();
       });
       api.get<{ Params: { id: string; version: string } }>(
         "/matches/:id/image/:version",
         async (req, reply) => {
-          const game = find(req.cookies.player || "", req.params.id);
+          const game = find(player(req), req.params.id);
           if (
             !game ||
             !view(game).image ||
@@ -291,16 +371,13 @@ export function createApp(
       api.post<
         Route & { Body: { action: Action; revision: number; guess?: string } }
       >("/matches/:id/actions", async (req, reply) => {
-        const game = find(req.cookies.player || "", req.params.id);
+        const game = find(player(req), req.params.id);
         if (!game) return reply.code(404).send();
         if (req.body?.revision !== game.revision) return view(game);
         if (!advance(game, req.body.action, req.body.guess))
           return reply.code(400).send();
-        game.revision++;
-        db.prepare("UPDATE games SET state=? WHERE id=?").run(
-          JSON.stringify(game),
-          game.id,
-        );
+        if (game.phase === "guess") game.deadline ??= clock() + 15_000;
+        save(game);
         return view(game);
       });
     },

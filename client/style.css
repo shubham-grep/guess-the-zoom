@@ -519,3 +519,19 @@ h2 {
     margin: 10px 0;
   }
 }
+.photo span[role="timer"] {
+  top: 4%;
+  right: 4%;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+}
+.photo span.urgent {
+  background: #ffca68;
+  color: var(--ink);
+}
+body {
+  margin: 0;
+}
